@@ -138,11 +138,11 @@ export class PostgresStorageClient<Driver extends PostgresClientDriver> extends 
     return this._driver.indices(table, namespace);
   }
 
-  async lockTable(table: string | string[], update: boolean): Promise<void> {
+  async lockTable(table: string | string[], update: boolean, wait = false): Promise<void> {
     await this.query(sql`
       LOCK ${_.map(_.castArray(table), x => sql`${{ identifier: x }}`)} 
       IN ${update ? sql`EXCLUSIVE` : sql`SHARE`} MODE 
-      NOWAIT
+      ${wait ? sql`` : sql`NOWAIT`}
     `);
   }
 
@@ -161,7 +161,7 @@ export class PostgresStorageClient<Driver extends PostgresClientDriver> extends 
     options?: { lockTable?: string; retry?: boolean; },
   ): PromiseLike<T> {
     return this.withTransaction(async conn => {
-      if (options?.lockTable) await conn.lockTable(options.lockTable, true);
+      if (options?.lockTable) await conn.lockTable(options.lockTable, true, true);
       return callback(conn);
     }, { mode: 'repeatable', retry: true });
   }
@@ -275,9 +275,9 @@ class PostgresStorageTransaction extends PostgresStorageClient<PostgresClientDri
     callback: (connection: PostgresStorageTransaction) => PromiseLike<T>,
     options?: { lockTable?: string; retry?: boolean; },
   ) {
-    if (!options?.retry) return callback(this);
+    if (!options?.retry && !options?.lockTable) return callback(this);
     return this.withTransaction(async conn => {
-      if (options?.lockTable) await conn.lockTable(options.lockTable, true);
+      if (options?.lockTable) await conn.lockTable(options.lockTable, true, true);
       return callback(conn);
     });
   }

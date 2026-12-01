@@ -54,14 +54,14 @@ const uri = _.compact([
   db_ssl && `?ssl=true&sslmode=${db_ssl}`
 ]).join('');
 
-const database = new PostgresStorage(uri);
+export const database = new PostgresStorage(uri);
 
 export const masterUser = {
   user: 'admin',
   pass: randomUUID(),
 };
 
-const Proto = new ProtoService({
+export const Proto = new ProtoService({
   endpoint: 'http://localhost:8080/proto',
   masterUsers: [masterUser],
   jwtToken: randomUUID(),
