@@ -473,6 +473,37 @@ export class ProtoInternal<Ext, P extends ProtoService<Ext>> implements ProtoInt
     return object;
   }
 
+  async duplicateFile(proto: P, object: TFile, options?: ExtraOptions<boolean> & { uploadToken?: string }) {
+    if (!object.id) throw Error('Cannot duplicate an unsaved file');
+    const source = await proto.Query('File').equalTo('_id', object.id).first(options);
+    if (!source || !_.isString(source.token) || !_.isNumber(source.size) ||
+      !Number.isSafeInteger(source.size) || source.size < 0 || !source.filename) {
+      throw Error('Invalid file object');
+    }
+
+    const maxUploadSize = options?.uploadToken
+      ? this.verifyUploadToken(proto, options.uploadToken, options.master).maxUploadSize
+      : this.options.maxUploadSize;
+    if (source.size > maxUploadSize) throw Error('Payload too large');
+    if (!proto.fileStorage.duplicate) throw Error('File duplication is not supported by this storage');
+
+    const copy = proto.Object('File');
+    const attributes = _.pick(source.attributes, ['filename', 'type', '_expired_at', '_rperm', '_wperm']);
+    for (const [key, value] of _.entries(attributes)) copy.set(key, value);
+    const data = await proto.fileStorage.duplicate(proto, source.token, source.size);
+    copy[PVK].extra.data = data;
+    try {
+      return await this.createFile(proto, copy, options);
+    } catch (error) {
+      try {
+        await proto.fileStorage.destroy(proto, data._id);
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'File duplication failed and cleanup failed');
+      }
+      throw error;
+    }
+  }
+
   async deleteFile(proto: P, object: TFile, options?: ExtraOptions<boolean>) {
 
     object = await object.fetchIfNeeded(['token'], options);

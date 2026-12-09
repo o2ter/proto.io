@@ -101,6 +101,11 @@ export const applyObjectMethods = <T extends TSerializable, E>(
           return proto[PVK].fileData(proto, this as TFile, options);
         },
       },
+      duplicate: {
+        value(options?: ExtraOptions<boolean> & { uploadToken?: string }) {
+          return proto[PVK].duplicateFile(proto, this as TFile, options);
+        },
+      },
     },
   };
 

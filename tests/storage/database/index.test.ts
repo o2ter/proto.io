@@ -28,7 +28,7 @@ import fs from 'fs';
 import axios from 'axios';
 import { deflateSync } from 'zlib';
 import { masterUser, Proto as service } from './server';
-import { test, expect } from '@jest/globals';
+import { test, expect, jest } from '@jest/globals';
 import { ProtoClient } from '../../../src/client/proto';
 import DatabaseFileStorage from '../../../src/adapters/file/database';
 import { generateString, streamToBuffer } from '../utils';
@@ -59,6 +59,48 @@ test('test files 3', async () => {
 
   const data = await streamToBuffer(file.fileData());
   expect(data.toString('utf8')).toStrictEqual(content);
+});
+
+test('duplicates a saved file without streaming its data', async () => {
+  const content = generateString(40 * 1024);
+  const file = Proto.File('test.txt', content, 'text/plain');
+  file.set('duplicateTestUnique', 'unique-value');
+  await file.save({ master: true });
+  const read = jest.spyOn(service.fileStorage, 'fileData');
+  try {
+    const copy = await file.duplicate({ master: true });
+    expect(read).not.toHaveBeenCalled();
+    expect(copy.id).toBeDefined();
+    expect(copy.id).not.toBe(file.id);
+    expect(copy.token).not.toBe(file.token);
+    expect(copy.filename).toBe(file.filename);
+    expect(copy.type).toBe(file.type);
+    expect(copy.size).toBe(file.size);
+    const storedCopy = await Proto.Query('File').equalTo('_id', copy.id).first({ master: true });
+    expect([null, undefined]).toContain(storedCopy?.get('duplicateTestUnique'));
+    await service.fileStorage.destroy(service, file.token!);
+    expect((await streamToBuffer(copy.fileData({ master: true }))).toString()).toBe(content);
+  } finally {
+    read.mockRestore();
+  }
+});
+
+test('duplicate requires a saved file and a client upload token', async () => {
+  const unsaved = Proto.File('test.txt', 'hello', 'text/plain');
+  await expect(unsaved.duplicate()).rejects.toThrow('unsaved file');
+  await unsaved.save({ master: true });
+  await expect(unsaved.duplicate()).rejects.toThrow('Upload token is required');
+  const copy = await unsaved.duplicate({ uploadToken: await Proto.run('generateUploadToken') as string });
+  expect((await streamToBuffer(copy.fileData({ master: true }))).toString()).toBe('hello');
+});
+
+test('cleans up copied data when the upload token has already been used', async () => {
+  const token = await Proto.run('generateUploadToken') as string;
+  const file = Proto.File('test.txt', 'hello', 'text/plain');
+  await file.save({ uploadToken: token });
+  const count = await service.Query('_FileChunk').count({ master: true });
+  await expect(file.duplicate({ uploadToken: token })).rejects.toThrow('Invalid upload token');
+  expect(await service.Query('_FileChunk').count({ master: true })).toBe(count);
 });
 
 test('reads variable-sized database chunks with a different configured chunk size', async () => {

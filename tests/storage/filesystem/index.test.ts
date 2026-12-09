@@ -26,8 +26,8 @@
 import _ from 'lodash';
 import fs from 'fs';
 import axios from 'axios';
-import { masterUser } from './server';
-import { test, expect } from '@jest/globals';
+import { masterUser, Proto as service } from './server';
+import { test, expect, jest } from '@jest/globals';
 import { ProtoClient } from '../../../src/client/proto';
 import { streamToBuffer, generateString } from '../utils';
 
@@ -57,6 +57,31 @@ test('test files 3', async () => {
 
   const data = await streamToBuffer(file.fileData());
   expect(data.toString('utf8')).toStrictEqual(content);
+});
+
+test('duplicates filesystem data independently without reading fileData', async () => {
+  const content = generateString(40 * 1024);
+  const file = Proto.File('test.txt', content, 'text/plain');
+  await file.save({ master: true });
+  const read = jest.spyOn(service.fileStorage, 'fileData');
+  try {
+    const copy = await file.duplicate({ master: true });
+    expect(read).not.toHaveBeenCalled();
+    expect(copy.id).not.toBe(file.id);
+    expect(copy.token).not.toBe(file.token);
+    await service.fileStorage.destroy(service, file.token!);
+    expect((await streamToBuffer(copy.fileData({ master: true }))).toString()).toBe(content);
+  } finally {
+    read.mockRestore();
+  }
+});
+
+test('duplicates an empty file', async () => {
+  const file = Proto.File('empty.txt', '', 'text/plain');
+  await file.save({ master: true });
+  const copy = await file.duplicate({ master: true });
+  expect(copy.size).toBe(0);
+  expect((await streamToBuffer(copy.fileData({ master: true }))).length).toBe(0);
 });
 
 test('test uploadToken', async () => {

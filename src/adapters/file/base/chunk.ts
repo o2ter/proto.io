@@ -28,6 +28,7 @@ import { FileStorageBase } from './base';
 import { ProtoService } from '../../../server/proto';
 import { asyncIterableToArray } from '@o2ter/utils-js';
 import { createCacheDebounce } from '../../../internals/debounce';
+import { PVK } from '../../../internals/private';
 
 type ChunkData<File> = {
   start: number;
@@ -68,6 +69,33 @@ export abstract class FileChunkStorageBase<File> extends FileStorageBase {
   abstract listChunks<E>(proto: ProtoService<E>, token: string, start?: number, end?: number): AsyncGenerator<ChunkData<File>>;
 
   abstract readChunk<E>(proto: ProtoService<E>, file: File): PromiseLike<Buffer>;
+
+  protected copyChunk<E>(proto: ProtoService<E>, file: File, token: string, start: number): PromiseLike<void> {
+    throw Error('File duplication is not supported by this storage');
+  }
+
+  async duplicate<E>(proto: ProtoService<E>, id: string, size: number) {
+    const token = proto[PVK].generateId();
+    try {
+      if (size > 0) {
+        let found = false;
+        for await (const chunk of this.listChunks(proto, id)) {
+          if (!found && chunk.start !== 0) throw Error('Corrupted file data');
+          found = true;
+          await this.copyChunk(proto, chunk.file, token, chunk.start);
+        }
+        if (!found) throw Error('Corrupted file data');
+      }
+      return { _id: token, size };
+    } catch (error) {
+      try {
+        await this.destroy(proto, token);
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'File duplication failed and cleanup failed');
+      }
+      throw error;
+    }
+  }
 
   private async cachedChunks<E>(proto: ProtoService<E>, token: string, start?: number, end?: number): Promise<ChunkData<File>[]> {
     if (start === undefined || end === undefined || !Number.isSafeInteger(start) ||

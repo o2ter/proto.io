@@ -69,6 +69,12 @@ export interface TFileStorage {
   ): PromiseLike<{ _id: string; size: number; }>;
 
   /**
+   * Copies stored data to a new independent storage object.
+   * Implementations must clean up any partial copy on failure.
+   */
+  duplicate?<E>(proto: ProtoService<E>, id: string, size: number): PromiseLike<{ _id: string; size: number }>;
+
+  /**
    * Destroys a file in the storage.
    * @param proto - The ProtoService instance.
    * @param id - The ID of the file to destroy.

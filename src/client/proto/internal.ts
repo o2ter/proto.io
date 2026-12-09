@@ -447,6 +447,19 @@ export class ProtoClientInternal<Ext, P extends ProtoType<any>> implements Proto
     return object.id ? this.updateFile(proto, object, options) : this.createFile(proto, object, options);
   }
 
+  async duplicateFile(proto: P, object: TFile, options?: RequestOptions<boolean> & { uploadToken?: string }) {
+    if (!object.id) throw Error('Cannot duplicate an unsaved file');
+    const { uploadToken, ...opts } = options ?? {};
+    const result = await this.request(proto, undefined, {
+      method: 'post',
+      url: `files/${encodeURIComponent(object.id)}/duplicate`,
+      headers: { [UPLOAD_TOKEN_HEADER_NAME]: uploadToken },
+      ...opts,
+    });
+    if (!(result instanceof TFile)) throw Error('Invalid file response');
+    return result;
+  }
+
   async deleteFile(proto: P, object: TFile, options?: ExtraOptions<boolean>) {
 
     const deleted = await proto.Query(object.className)

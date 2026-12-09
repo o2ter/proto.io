@@ -431,7 +431,17 @@ const file = client.File('document.txt', 'Hello World', 'text/plain');
 await file.save({ 
   uploadToken: await client.run('generateUploadToken') as string 
 });
+
+// Creates a separately stored, saved copy without downloading the file.
+const copy = await file.duplicate({
+  uploadToken: await client.run('generateUploadToken') as string
+});
 ```
+
+`duplicate` copies the filename, MIME type, expiration and ACLs, but not custom
+fields. The copy has its own ID and storage token. Client requests require an
+upload token unless using master access. Custom file storage adapters must
+implement `duplicate`; otherwise the operation fails.
 
 ##### `run<R>(name: string, data?: any, options?: RequestOptions): Promise<R>`
 Executes a cloud function.

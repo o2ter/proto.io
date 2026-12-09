@@ -79,11 +79,15 @@ export class FileSystemStorage extends FileChunkStorageBase<string> {
     return fs.readFile(file);
   }
 
+  protected async copyChunk<E>(proto: ProtoService<E>, file: string, token: string, start: number) {
+    const directory = path.resolve(this.volumn, token);
+    await fs.mkdir(directory, { recursive: true });
+    await fs.copyFile(file, path.join(directory, `${start}.chunk`));
+  }
+
   async destroy<E>(proto: ProtoService<E>, token: string) {
-    try {
-      const directory = path.resolve(this.volumn, token);
-      await fs.rm(directory, { recursive: true, force: true });
-    } catch { }
+    const directory = path.resolve(this.volumn, token);
+    await fs.rm(directory, { recursive: true, force: true });
   }
 };
 

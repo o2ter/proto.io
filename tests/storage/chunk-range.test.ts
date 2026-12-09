@@ -35,8 +35,60 @@ import { AliyunObjectStorage } from '../../src/adapters/file/aliyun-oss';
 import { FileSystemStorage } from '../../src/adapters/file/filesystem';
 import { GoogleCloudStorage } from '../../src/adapters/file/google-cloud-storage';
 import { ProtoService } from '../../src/server/proto';
+import { PVK } from '../../src/internals/private';
 
 const proto: ProtoService<never> = Object.create(null);
+
+test('copies cloud chunks using native storage operations', async () => {
+  const copyProto: ProtoService<never> = Object.assign(Object.create(null), {
+    [PVK]: { generateId: () => 'copy' },
+  });
+  const googleCopies: string[] = [];
+  const destination: File = Object.assign(Object.create(null), { name: 'copy/0.chunk' });
+  const source: File = Object.assign(Object.create(null), {
+    name: 'source/0.chunk',
+    copy: async (target: File) => { googleCopies.push(target.name); },
+  });
+  const bucket: Bucket = Object.assign(Object.create(null), { file: () => destination });
+  const googleClient = new Storage({ projectId: 'test' });
+  jest.spyOn(googleClient, 'bucket').mockReturnValue(bucket);
+  const google = new GoogleCloudStorage(googleClient, 'bucket');
+  jest.spyOn(google, 'listChunks').mockImplementation(async function* () {
+    yield { start: 0, file: source };
+  });
+  expect(await google.duplicate(copyProto, 'source', 5)).toEqual({ _id: 'copy', size: 5 });
+  expect(googleCopies).toEqual(['copy/0.chunk']);
+
+  const ossCopies: string[][] = [];
+  const ossClient: OSS = Object.assign(Object.create(null), {
+    copy: async (target: string, from: string) => { ossCopies.push([target, from]); },
+  });
+  const oss = new AliyunObjectStorage(ossClient);
+  const metadata: OSS.ObjectMeta = Object.assign(Object.create(null), { name: 'source/0.chunk' });
+  jest.spyOn(oss, 'listChunks').mockImplementation(async function* () {
+    yield { start: 0, file: metadata };
+  });
+  expect(await oss.duplicate(copyProto, 'source', 5)).toEqual({ _id: 'copy', size: 5 });
+  expect(ossCopies).toEqual([['copy/0.chunk', 'source/0.chunk']]);
+});
+
+test('cleans up a partial cloud copy when copying a chunk fails', async () => {
+  const copyProto: ProtoService<never> = Object.assign(Object.create(null), {
+    [PVK]: { generateId: () => 'copy' },
+  });
+  const client: OSS = Object.assign(Object.create(null), {
+    copy: async () => { throw Error('copy failed'); },
+  });
+  const storage = new AliyunObjectStorage(client);
+  const metadata: OSS.ObjectMeta = Object.assign(Object.create(null), { name: 'source/0.chunk' });
+  jest.spyOn(storage, 'listChunks').mockImplementation(async function* () {
+    yield { start: 0, file: metadata };
+  });
+  const destroy = jest.spyOn(storage, 'destroy').mockResolvedValue();
+  await expect(storage.duplicate(copyProto, 'source', 5)).rejects.toThrow('copy failed');
+  expect(destroy.mock.calls).toHaveLength(1);
+  expect(destroy.mock.calls[0][1]).toBe('copy');
+});
 
 function fixture(offsets: number[], content: Buffer, cacheTimeout = 0) {
   const token = 'file[1]';

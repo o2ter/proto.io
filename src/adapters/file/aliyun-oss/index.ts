@@ -88,6 +88,10 @@ export class AliyunObjectStorage extends FileChunkStorageBase<OSS.ObjectMeta> {
     return content;
   }
 
+  protected async copyChunk<E>(proto: ProtoService<E>, file: OSS.ObjectMeta, token: string, start: number) {
+    await this._storage.copy(`${token}/${start}.chunk`, file.name);
+  }
+
   async destroy<E>(proto: ProtoService<E>, token: string) {
     while (true) {
       const { objects } = await this._storage.listV2({

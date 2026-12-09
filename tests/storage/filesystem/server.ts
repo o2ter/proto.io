@@ -65,7 +65,7 @@ export const masterUser = {
 
 const directory = path.resolve(__dirname, '.temp');
 
-const Proto = new ProtoService({
+export const Proto = new ProtoService({
   endpoint: 'http://localhost:8080/proto',
   masterUsers: [masterUser],
   jwtToken: randomUUID(),

@@ -83,6 +83,10 @@ export class GoogleCloudStorage extends FileChunkStorageBase<File> {
     return buffer;
   }
 
+  protected async copyChunk<E>(proto: ProtoService<E>, file: File, token: string, start: number) {
+    await file.copy(this.bucket.file(`${token}/${start}.chunk`));
+  }
+
   async destroy<E>(proto: ProtoService<E>, token: string) {
     await this.bucket.deleteFiles({ prefix: `${token}/` });
   }

@@ -54,6 +54,12 @@ export interface TFile {
   fileData(options?: ExtraOptions<boolean>): FileStream;
 
   /**
+   * Creates and saves an independent copy of this file without downloading its data.
+   * @param options - Additional options, including an upload token for client requests.
+   */
+  duplicate(options?: ExtraOptions<boolean> & { uploadToken?: string }): Promise<TFile>;
+
+  /**
    * Saves the file.
    * @param options - Optional extra options including cascadeSave and uploadToken.
    * @returns A promise that resolves to the current instance.

@@ -142,6 +142,21 @@ export default <E>(router: Router, proto: ProtoService<E>) => {
   );
 
   router.post(
+    '/files/:id/duplicate',
+    async (req, res) => {
+      res.setHeader('Cache-Control', ['no-cache', 'no-store']);
+      await response(res, async () => {
+        const payload = proto.connect(req);
+        const uploadToken = req.header(UPLOAD_TOKEN_HEADER_NAME);
+        if (!uploadToken && !payload.isMaster) throw Error('Upload token is required');
+        const access = await payload[PVK].options.validateFileAccess(req.params.id, payload);
+        if (!payload.isMaster && access === false) throw Error('File access denied');
+        return payload.Object('File', req.params.id).duplicate({ master: payload.isMaster, uploadToken });
+      });
+    }
+  );
+
+  router.post(
     '/files',
     async (req, res) => {
 

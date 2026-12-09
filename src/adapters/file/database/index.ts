@@ -27,8 +27,8 @@ import _ from 'lodash';
 import { ProtoService } from '../../../server/proto';
 import { TSchema } from '../../../internals/schema';
 import FileStorageBase, { FileStorageOptions } from '../base';
-import { QuerySelector } from '../../../server/query/dispatcher/parser';
 import { base64ToBuffer, bufferToBase64 } from '@o2ter/utils-js';
+import { PVK } from '../../../internals/private';
 
 export class DatabaseFileStorage extends FileStorageBase {
 
@@ -98,15 +98,39 @@ export class DatabaseFileStorage extends FileStorageBase {
     }
   }
 
+  async duplicate<E>(proto: ProtoService<E>, id: string, size: number) {
+    const token = proto[PVK].generateId();
+    try {
+      const chunks = proto.Query('_FileChunk').equalTo('token', id).sort({ start: 1 }).find({ master: true });
+      let end = 0;
+      for await (const chunk of chunks) {
+        const start = chunk.get('start');
+        const chunkEnd = chunk.get('end');
+        if (start !== end || !_.isNumber(chunkEnd) || chunkEnd <= end || chunkEnd > size ||
+          !_.isString(chunk.get('base64'))) throw Error('Corrupted file data');
+        await proto.Query('_FileChunk').insert({
+          token,
+          start,
+          end: chunkEnd,
+          size: chunk.get('size'),
+          base64: chunk.get('base64'),
+        }, { master: true });
+        end = chunkEnd;
+      }
+      if (end !== size) throw Error('Corrupted file data');
+      return { _id: token, size };
+    } catch (error) {
+      try {
+        await this.destroy(proto, token);
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'File duplication failed and cleanup failed');
+      }
+      throw error;
+    }
+  }
+
   async destroy<E>(proto: ProtoService<E>, token: string) {
-    proto.storage.delete(proto.schema, {
-      className: '_FileChunk',
-      filter: QuerySelector.decode({ token: { $eq: token } }),
-      includes: ['_id'],
-      matches: {},
-      groupMatches: {},
-      objectIdSize: 0
-    });
+    await proto.Query('_FileChunk').equalTo('token', token).deleteMany({ master: true });
   }
 };
 

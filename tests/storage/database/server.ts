@@ -65,7 +65,12 @@ export const Proto = new ProtoService({
   endpoint: 'http://localhost:8080/proto',
   masterUsers: [masterUser],
   jwtToken: randomUUID(),
-  schema: {},
+  schema: {
+    File: {
+      fields: { duplicateTestUnique: 'string' },
+      indexes: [{ keys: { duplicateTestUnique: 1 }, unique: true }],
+    },
+  },
   storage: database,
   fileStorage: new DatabaseFileStorage(),
 });
