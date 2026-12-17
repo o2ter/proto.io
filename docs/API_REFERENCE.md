@@ -42,10 +42,7 @@ interface ProtoServiceOptions<Ext> {
   passwordHashOptions?: PasswordHashOptions;
   
   // Real-time
-  pubsub?: {
-    publish: (channel: string, message: any) => void;
-    subscribe: (channel: string, callback: (message: any) => void) => () => void;
-  };
+  pubsub?: TPubSub;
   
   // Extensions
   classExtends?: TExtensions<Ext>;

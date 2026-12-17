@@ -676,6 +676,7 @@ import rateLimit from 'express-rate-limit';
 import { ProtoRoute, ProtoService, registerProtoSocket } from 'proto.io';
 import { PostgresStorage } from 'proto.io/adapters/storage/postgres';
 import { GoogleCloudStorage } from 'proto.io/adapters/file/google-cloud-storage';
+import { RedisPubSub } from 'proto.io/adapters/pubsub/redis';
 import { Storage } from '@google-cloud/storage';
 import Redis from 'ioredis';
 
@@ -694,19 +695,7 @@ app.use('/api', limiter);
 
 // Redis for pub/sub
 const redis = new Redis(process.env.REDIS_URL);
-const pubsub = {
-  publish: (channel: string, message: any) => {
-    redis.publish(channel, JSON.stringify(message));
-  },
-  subscribe: (channel: string, callback: (message: any) => void) => {
-    const subscriber = redis.duplicate();
-    subscriber.subscribe(channel);
-    subscriber.on('message', (ch, msg) => {
-      if (ch === channel) callback(JSON.parse(msg));
-    });
-    return () => subscriber.unsubscribe(channel);
-  }
-};
+const pubsub = new RedisPubSub(redis);
 
 // Google Cloud Storage
 const storage = new Storage({

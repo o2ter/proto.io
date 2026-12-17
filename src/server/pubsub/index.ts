@@ -27,7 +27,9 @@ import { Awaitable } from '@o2ter/utils-js';
 import { TValueWithoutObject } from '../../internals/types';
 
 /**
- * Interface for publish-subscribe operations.
+ * Interface for publish-subscribe operations. A publication must be delivered
+ * to matching subscriptions on the same provider instance (self-echo), as well
+ * as to subscriptions on other instances.
  */
 export interface TPubSub {
 

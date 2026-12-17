@@ -12,6 +12,7 @@ const rollupConfig = {
     client: 'src/client/index',
     'index.browser': 'src/client/index',
     'adapters/storage/postgres': 'src/adapters/storage/postgres/index',
+    'adapters/pubsub/redis': 'src/adapters/pubsub/redis/index',
     'adapters/file/database': 'src/adapters/file/database/index',
     'adapters/file/filesystem': 'src/adapters/file/filesystem/index',
     'adapters/file/google-cloud-storage': 'src/adapters/file/google-cloud-storage/index',
