@@ -23,71 +23,99 @@
 //  THE SOFTWARE.
 //
 
-import { Awaitable } from '@o2ter/utils-js';
+import { createClient, RedisClientOptions } from 'redis';
 import { _decodeValue, _encodeValue } from '../../../internals/object';
 import { TValueWithoutObject } from '../../../internals/types';
 import { TPubSub } from '../../../server/pubsub';
 
-export interface RedisPubSubSubscriber {
-  on(event: 'message', callback: (channel: string, message: string) => void): unknown;
-  subscribe(channel: string): Awaitable<unknown>;
-  unsubscribe(channel: string): Awaitable<unknown>;
-  quit?(): Awaitable<unknown>;
-  disconnect?(): void;
+export interface RedisPubSubClient {
+  readonly isOpen: boolean;
+  connect(): Promise<unknown>;
+  duplicate(): RedisPubSubClient;
+  on(event: 'error', callback: (error: Error) => void): unknown;
+  publish(channel: string, message: string): Promise<unknown>;
+  subscribe(channel: string, callback: (message: string) => void): Promise<unknown>;
+  unsubscribe(channel: string): Promise<unknown>;
+  quit(): Promise<unknown>;
 }
 
-export interface RedisPubSubClient {
-  duplicate(): RedisPubSubSubscriber;
-  publish(channel: string, message: string): Awaitable<unknown>;
+export interface RedisPubSubOptions extends RedisClientOptions {
+  createClient?: (options?: RedisClientOptions) => RedisPubSubClient;
 }
 
 export class RedisPubSub implements TPubSub {
 
-  private readonly _subscriber: RedisPubSubSubscriber;
-  private readonly _subscriptions = new Map<string, Set<(payload: TValueWithoutObject) => void>>();
+  private readonly _publisher: RedisPubSubClient;
+  private readonly _subscriber: RedisPubSubClient;
+  private readonly _subscriptions = new Map<string, {
+    callbacks: Set<(payload: TValueWithoutObject) => void>;
+    ready: Promise<void>;
+  }>();
+  private readonly _ready: Promise<void>;
   private _closed = false;
 
-  constructor(private readonly client: RedisPubSubClient) {
-    // Keep pub/sub traffic on its own connection; Redis echoes publications to this subscriber.
-    this._subscriber = client.duplicate();
-    this._subscriber.on('message', (channel, message) => {
-      const callbacks = this._subscriptions.get(channel);
-      if (!callbacks) return;
-      try {
-        const payload = _decodeValue(JSON.parse(message));
-        for (const callback of callbacks) callback(payload);
-      } catch (error) {
-        console.error('Failed to decode Redis pub/sub message', error);
-      }
-    });
+  constructor(options: RedisPubSubOptions = {}) {
+    const makeClient = options.createClient ?? createClient;
+    this._publisher = makeClient(options);
+    this._subscriber = this._publisher.duplicate();
+
+    this._publisher.on('error', error => console.error('Redis publisher error', error));
+    this._subscriber.on('error', error => console.error('Redis subscriber error', error));
+    this._ready = Promise.all([
+      this._publisher.connect(),
+      this._subscriber.connect(),
+    ]).then(() => void 0);
+    void this._ready.catch(error => console.error('Failed to connect to Redis', error));
   }
 
   async publish(channel: string, payload: TValueWithoutObject) {
     if (this._closed) throw Error('RedisPubSub is shut down');
-    await this.client.publish(channel, JSON.stringify(_encodeValue(payload)));
+    await this._ready;
+    const subscription = this._subscriptions.get(channel);
+    if (subscription) await subscription.ready;
+    await this._publisher.publish(channel, JSON.stringify(_encodeValue(payload)));
   }
 
   subscribe(channel: string, callback: (payload: TValueWithoutObject) => void) {
     if (this._closed) throw Error('RedisPubSub is shut down');
-    let callbacks = this._subscriptions.get(channel);
-    if (!callbacks) {
-      callbacks = new Set();
-      this._subscriptions.set(channel, callbacks);
+    let subscription = this._subscriptions.get(channel);
+    if (!subscription) {
+      const callbacks = new Set<(payload: TValueWithoutObject) => void>();
+      const ready = this._ready.then(async () => {
+        await this._subscriber.subscribe(channel, message => {
+          let payload: TValueWithoutObject;
+          try {
+            payload = _decodeValue(JSON.parse(message));
+          } catch (error) {
+            console.error('Failed to decode Redis pub/sub message', error);
+            return;
+          }
+          for (const callback of this._subscriptions.get(channel)?.callbacks ?? []) {
+            try {
+              callback(payload);
+            } catch (error) {
+              console.error('Redis pub/sub callback failed', error);
+            }
+          }
+        });
+      });
+      void ready.catch(error => console.error(`Failed to subscribe to Redis channel "${channel}"`, error));
+      subscription = { callbacks, ready };
+      this._subscriptions.set(channel, subscription);
     }
-    callbacks.add(callback);
-    if (callbacks.size === 1) {
-      this._runSubscriptionCommand(() => this._subscriber.subscribe(channel));
-    }
+    subscription.callbacks.add(callback);
 
     let subscribed = true;
     return () => {
       if (!subscribed) return;
       subscribed = false;
-      const callbacks = this._subscriptions.get(channel);
-      callbacks?.delete(callback);
-      if (callbacks?.size) return;
+      const current = this._subscriptions.get(channel);
+      current?.callbacks.delete(callback);
+      if (current?.callbacks.size) return;
       this._subscriptions.delete(channel);
-      this._runSubscriptionCommand(() => this._subscriber.unsubscribe(channel));
+      void current?.ready
+        .then(() => this._subscriber.unsubscribe(channel))
+        .catch(error => console.error(`Failed to unsubscribe from Redis channel "${channel}"`, error));
     };
   }
 
@@ -95,20 +123,15 @@ export class RedisPubSub implements TPubSub {
     if (this._closed) return;
     this._closed = true;
     this._subscriptions.clear();
-    if (this._subscriber.quit) {
-      await this._subscriber.quit();
-    } else {
-      this._subscriber.disconnect?.();
-    }
-  }
-
-  private _runSubscriptionCommand(command: () => Awaitable<unknown>) {
-    const result = command();
-    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-      Promise.resolve(result).catch(error => {
-        console.error('Redis pub/sub subscription command failed', error);
-      });
-    }
+    const readyResult = await Promise.allSettled([this._ready]);
+    const results = await Promise.allSettled([
+      this._publisher.isOpen ? this._publisher.quit() : Promise.resolve(),
+      this._subscriber.isOpen ? this._subscriber.quit() : Promise.resolve(),
+    ]);
+    const errors = [...readyResult, ...results]
+      .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+      .map(result => result.reason);
+    if (errors.length) throw new AggregateError(errors, 'Failed to shut down Redis pub/sub clients');
   }
 }
 

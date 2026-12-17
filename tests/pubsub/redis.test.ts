@@ -23,40 +23,56 @@
 //  THE SOFTWARE.
 //
 
-import { RedisPubSub, RedisPubSubSubscriber } from '../../src/adapters/pubsub/redis';
+import { RedisPubSub, RedisPubSubClient } from '../../src/adapters/pubsub/redis';
 import { test, expect } from '@jest/globals';
 
-class FakeRedisSubscriber implements RedisPubSubSubscriber {
+class FakeRedisClient implements RedisPubSubClient {
 
-  private readonly _listeners = new Set<(channel: string, message: string) => void>();
-  private readonly _channels = new Set<string>();
+  private readonly _subscriptions = new Map<string, (message: string) => void>();
+  isOpen = false;
 
-  on(_event: 'message', callback: (channel: string, message: string) => void) {
-    this._listeners.add(callback);
+  constructor(private readonly clients: FakeRedisClient[]) {
+    clients.push(this);
   }
 
-  subscribe(channel: string) {
-    this._channels.add(channel);
+  connect() {
+    this.isOpen = true;
+    return Promise.resolve(this);
+  }
+
+  duplicate() {
+    return new FakeRedisClient(this.clients);
+  }
+
+  on(_event: 'error', _callback: (error: Error) => void) {
+    return this;
+  }
+
+  publish(channel: string, message: string) {
+    for (const client of this.clients) client._subscriptions.get(channel)?.(message);
+    return Promise.resolve(1);
+  }
+
+  subscribe(channel: string, callback: (message: string) => void) {
+    this._subscriptions.set(channel, callback);
+    return Promise.resolve();
   }
 
   unsubscribe(channel: string) {
-    this._channels.delete(channel);
+    this._subscriptions.delete(channel);
+    return Promise.resolve();
   }
 
-  emit(channel: string, message: string) {
-    if (!this._channels.has(channel)) return;
-    for (const listener of this._listeners) listener(channel, message);
+  quit() {
+    this.isOpen = false;
+    return Promise.resolve('OK');
   }
 }
 
 test('Redis pub/sub delivers a published message back to local subscribers', async () => {
-  const subscriber = new FakeRedisSubscriber();
+  const clients: FakeRedisClient[] = [];
   const pubsub = new RedisPubSub({
-    duplicate: () => subscriber,
-    publish: async (channel, message) => {
-      subscriber.emit(channel, message);
-      return 1;
-    },
+    createClient: () => new FakeRedisClient(clients),
   });
 
   const received: unknown[] = [];

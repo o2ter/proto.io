@@ -1387,6 +1387,31 @@
   resolved "https://registry.yarnpkg.com/@pkgr/core/-/core-0.2.9.tgz#d229a7b7f9dac167a156992ef23c7f023653f53b"
   integrity sha512-QNqXyfVS2wm9hweSYD2O7F0G06uurj9kZ96TRQE5Y9hU7+tgdZwIkbAKc5Ocy1HxEY2kuDQa6cQ1WRs/O5LFKA==
 
+"@redis/bloom@6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@redis/bloom/-/bloom-6.4.0.tgz#5ed2d34d844d9e84f62a79ddf98d2163a52443a3"
+  integrity sha512-haBv1OKeJoKxoAxwKEHPDKdoZaLIuWAKNr4VFRF2C3Rjjn7Ese5fijEW6295rMBIyddZfuIOcvH1aZ/yKzy8vQ==
+
+"@redis/client@6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@redis/client/-/client-6.4.0.tgz#5d0f49ef8f046f176e39752b71367e6f6ae57819"
+  integrity sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==
+
+"@redis/json@6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@redis/json/-/json-6.4.0.tgz#95057ae420c6d5fcd47cd9e548e59827a2364c4a"
+  integrity sha512-Dtxn3c2u5H5r3MA6kMrFI6iSOo4BIwibwkep94BMBD5ba1Eik1UYIwInX9lZ10RdUT4+BD7ZS9lAoORBvXUEYg==
+
+"@redis/search@6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@redis/search/-/search-6.4.0.tgz#b1465bea266b76a126e2387b5d2db6bd0561ff10"
+  integrity sha512-B4L2OD5BMwbOYewQ9KGJfukLUkRQz1gc91TEOxz76KLeJsLbHB0XXa7sKMNoB3JURPWvhuY0PE04fHQVYZPZKg==
+
+"@redis/time-series@6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@redis/time-series/-/time-series-6.4.0.tgz#1f3427310f27a168a1c7f98fdd4a029461ae7b4c"
+  integrity sha512-5QpeIlX/r0h0//JfJ8h4/Il9i0SGHhnOkdcocOhFDp0pb8VgVCEkxeCkUx8IR3g3rlq+uiPIf4NCueveHS9Vbw==
+
 "@rollup/plugin-babel@^6.0.4":
   version "6.0.4"
   resolved "https://registry.yarnpkg.com/@rollup/plugin-babel/-/plugin-babel-6.0.4.tgz#bd698e351fa9aa9619fcae780aea2a603d98e4c4"
@@ -4308,11 +4333,6 @@ node-int64@^0.4.0:
   resolved "https://registry.yarnpkg.com/node-int64/-/node-int64-0.4.0.tgz#87a9065cdb355d3182d8f94ce11188b825c68a3b"
   integrity sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==
 
-node-redis@^0.1.7:
-  version "0.1.7"
-  resolved "https://registry.yarnpkg.com/node-redis/-/node-redis-0.1.7.tgz#6b5fd61ad95c331ea8289ca58856db13a3fb8013"
-  integrity sha512-OVxT8FuV3h+3XSEqtA1PKQkvDJ231R7GbgByj/DHzLhG2h2oQx7FjQFcDVy7JlVnecTJtVv7TTWrv3845DytWw==
-
 node-releases@^2.0.54:
   version "2.0.54"
   resolved "https://registry.yarnpkg.com/node-releases/-/node-releases-2.0.54.tgz#09af17d5647aa9f221ec5cf2becb95b68a981afe"
@@ -4729,6 +4749,17 @@ readable-stream@^3.1.1:
     inherits "^2.0.3"
     string_decoder "^1.1.1"
     util-deprecate "^1.0.1"
+
+redis@^6.4.0:
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/redis/-/redis-6.4.0.tgz#5b14472f998a01820b9712cf11a4c1a92703b88d"
+  integrity sha512-8Xk9zRovBNDzIO3xRi036QFgijIZKeIPjQJ5VhgxV8nxkxDP5GlE5se71G1I4TnUTojbCtmfKzXpioxlDhHJvg==
+  dependencies:
+    "@redis/bloom" "6.4.0"
+    "@redis/client" "6.4.0"
+    "@redis/json" "6.4.0"
+    "@redis/search" "6.4.0"
+    "@redis/time-series" "6.4.0"
 
 regenerate-unicode-properties@^10.2.0:
   version "10.2.0"

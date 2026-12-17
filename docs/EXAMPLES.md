@@ -678,7 +678,6 @@ import { PostgresStorage } from 'proto.io/adapters/storage/postgres';
 import { GoogleCloudStorage } from 'proto.io/adapters/file/google-cloud-storage';
 import { RedisPubSub } from 'proto.io/adapters/pubsub/redis';
 import { Storage } from '@google-cloud/storage';
-import Redis from 'ioredis';
 
 const app = express();
 
@@ -694,8 +693,9 @@ const limiter = rateLimit({
 app.use('/api', limiter);
 
 // Redis for pub/sub
-const redis = new Redis(process.env.REDIS_URL);
-const pubsub = new RedisPubSub(redis);
+const pubsub = new RedisPubSub({
+  url: process.env.REDIS_URL
+});
 
 // Google Cloud Storage
 const storage = new Storage({
