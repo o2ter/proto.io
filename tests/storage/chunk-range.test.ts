@@ -90,6 +90,80 @@ test('cleans up a partial cloud copy when copying a chunk fails', async () => {
   expect(destroy.mock.calls[0][1]).toBe('copy');
 });
 
+test('copies chunks concurrently using the configured parallelism', async () => {
+  const copyProto: ProtoService<never> = Object.assign(Object.create(null), {
+    [PVK]: { generateId: () => 'copy' },
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const started: string[] = [];
+  const client: OSS = Object.assign(Object.create(null), {
+    copy: async (target: string) => {
+      started.push(target);
+      await gate;
+    },
+  });
+  const storage = new AliyunObjectStorage(client, { parallel: 2 });
+  jest.spyOn(storage, 'listChunks').mockImplementation(async function* () {
+    for (const start of [0, 5, 10]) {
+      const file: OSS.ObjectMeta = Object.assign(Object.create(null), { name: `source/${start}.chunk` });
+      yield { start, file };
+    }
+  });
+  const copy = storage.duplicate(copyProto, 'source', 15);
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(started).toEqual(['copy/0.chunk', 'copy/5.chunk']);
+  } finally {
+    release();
+  }
+  await expect(copy).resolves.toEqual({ _id: 'copy', size: 15 });
+  expect(started).toEqual(['copy/0.chunk', 'copy/5.chunk', 'copy/10.chunk']);
+});
+
+test('waits for in-flight chunk copies before cleaning up a failed copy', async () => {
+  const copyProto: ProtoService<never> = Object.assign(Object.create(null), {
+    [PVK]: { generateId: () => 'copy' },
+  });
+  let fail!: () => void;
+  let release!: () => void;
+  const failureGate = new Promise<void>(resolve => { fail = resolve; });
+  const copyGate = new Promise<void>(resolve => { release = resolve; });
+  const started: string[] = [];
+  const client: OSS = Object.assign(Object.create(null), {
+    copy: async (target: string) => {
+      started.push(target);
+      if (target === 'copy/0.chunk') {
+        await failureGate;
+        throw Error('copy failed');
+      }
+      await copyGate;
+    },
+  });
+  const storage = new AliyunObjectStorage(client, { parallel: 2 });
+  jest.spyOn(storage, 'listChunks').mockImplementation(async function* () {
+    for (const start of [0, 5]) {
+      const file: OSS.ObjectMeta = Object.assign(Object.create(null), { name: `source/${start}.chunk` });
+      yield { start, file };
+    }
+  });
+  const destroy = jest.spyOn(storage, 'destroy').mockResolvedValue();
+  const copy = storage.duplicate(copyProto, 'source', 10);
+  const result = expect(copy).rejects.toThrow('copy failed');
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(started).toEqual(['copy/0.chunk', 'copy/5.chunk']);
+    fail();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(destroy).not.toHaveBeenCalled();
+  } finally {
+    fail();
+    release();
+  }
+  await result;
+  expect(destroy).toHaveBeenCalledTimes(1);
+});
+
 function fixture(offsets: number[], content: Buffer, cacheTimeout = 0) {
   const token = 'file[1]';
   const files: File[] = offsets.map((start, index) => Object.assign(Object.create(null), {

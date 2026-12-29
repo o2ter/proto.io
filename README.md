@@ -417,6 +417,8 @@ next chunk or determine the end of the file.
 `cacheTimeout` retains resolved chunk metadata per token for that many
 milliseconds after its most recent use (default: 0, no retention). Overlapping
 reads reuse covered ranges and list any missing ranges.
+`parallel` controls concurrent chunk uploads, reads, and duplication
+(default: 8).
 
 #### Database Storage
 ```typescript

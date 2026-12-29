@@ -26,7 +26,7 @@
 import _ from 'lodash';
 import { FileStorageBase } from './base';
 import { ProtoService } from '../../../server/proto';
-import { asyncIterableToArray } from '@o2ter/utils-js';
+import { asyncIterableToArray, parallelEach } from '@o2ter/utils-js';
 import { createCacheDebounce } from '../../../internals/debounce';
 import { PVK } from '../../../internals/private';
 
@@ -79,11 +79,16 @@ export abstract class FileChunkStorageBase<File> extends FileStorageBase {
     try {
       if (size > 0) {
         let found = false;
-        for await (const chunk of this.listChunks(proto, id)) {
-          if (!found && chunk.start !== 0) throw Error('Corrupted file data');
-          found = true;
+        const chunks = async function* (source: AsyncIterable<ChunkData<File>>) {
+          for await (const chunk of source) {
+            if (!found && chunk.start !== 0) throw Error('Corrupted file data');
+            found = true;
+            yield chunk;
+          }
+        };
+        await parallelEach(chunks(this.listChunks(proto, id)), this.options.parallel, async chunk => {
           await this.copyChunk(proto, chunk.file, token, chunk.start);
-        }
+        });
         if (!found) throw Error('Corrupted file data');
       }
       return { _id: token, size };
